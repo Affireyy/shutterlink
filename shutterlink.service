@@ -1,0 +1,17 @@
+[Unit]
+Description=Shutterlink camera streamer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=root
+WorkingDirectory=/root/shutterlink
+ExecStart=/usr/bin/python3 /root/shutterlink/app.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
