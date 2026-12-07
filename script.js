@@ -59,6 +59,16 @@ async function getCameras() {
     return response.json();
 }
 
+function selectPage() {
+    const viewerPage = $("viewer-page");
+    const settingsPage = $("settings-page");
+
+    const isSettings = page === "settings";
+
+    viewerPage.classList.toggle("hidden", isSettings);
+    settingsPage.classList.toggle("hidden", !isSettings);
+}
+
 function setMessage(message, visible = true) {
     $("viewer-message-text").textContent = message;
     $("viewer-message").classList.toggle("hidden", !visible);
@@ -465,9 +475,7 @@ async function initializeSettings() {
     );
 
     $("active-camera").addEventListener("change", () => {
-        updateCameraInfo(
-            cameraCache
-        );
+        updateCameraInfo(cameraCache);
     });
 
     $("raw-mode").addEventListener("change", updateRawMode);
@@ -517,6 +525,8 @@ async function initializeSettings() {
 let cameraCache = [];
 
 async function initialize() {
+    selectPage();
+
     try {
         if (page === "settings") {
             await initializeSettings();
