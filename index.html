@@ -10,10 +10,10 @@
     <script src="/script.js" defer></script>
 </head>
 <body>
-    <main id="viewer-page" class="page viewer-page">
+    <main id="viewer-page" class="viewer-page">
         <video id="camera-video" autoplay muted playsinline></video>
 
-        <div id="overlay-layer" class="overlay-layer">
+        <div id="overlay-layer" class="overlay-layer hidden">
             <div id="camera-name" class="overlay top-left"></div>
             <div id="connection-status" class="overlay top-right"></div>
             <div id="fps-counter" class="overlay bottom-left"></div>
@@ -22,11 +22,17 @@
         </div>
 
         <div id="viewer-message" class="viewer-message">
-            <span id="viewer-message-text">Waiting for camera...</span>
+            <div>
+                <div class="loading-indicator"></div>
+                <span id="viewer-message-text">Looking for cameras...</span>
+                <a id="settings-link" href="http://localhost:8001">
+                    Open settings
+                </a>
+            </div>
         </div>
     </main>
 
-    <main id="settings-page" class="page settings-page hidden">
+    <main id="settings-page" class="settings-page hidden">
         <header class="settings-header">
             <div>
                 <div class="brand">SHUTTERLINK</div>
@@ -45,20 +51,26 @@
             </div>
 
             <section class="settings-card">
-                <h2>Camera sources</h2>
-                <p class="description">
-                    Add one camera per line using the format below.
-                </p>
+                <div class="card-heading">
+                    <div>
+                        <h2>Camera</h2>
+                        <p class="description" id="camera-count">
+                            Searching for cameras...
+                        </p>
+                    </div>
+                    <button id="refresh-cameras" class="secondary-button">
+                        Refresh
+                    </button>
+                </div>
 
-                <textarea
-                    id="camera-sources"
-                    rows="5"
-                    spellcheck="false"
-                    placeholder="Front Camera | http://192.168.1.10:8889/cam/whep"
-                ></textarea>
+                <label for="active-camera">Camera source</label>
+                <select id="active-camera">
+                    <option value="">Searching for cameras...</option>
+                </select>
 
-                <label for="active-camera">Active camera</label>
-                <select id="active-camera"></select>
+                <div id="selected-camera-info" class="camera-info">
+                    No camera selected
+                </div>
             </section>
 
             <section class="settings-card">
@@ -67,7 +79,7 @@
                 <label class="setting-row">
                     <span>
                         <strong>Raw mode</strong>
-                        <small>Hide all overlays and controls.</small>
+                        <small>Hide every overlay and control.</small>
                     </span>
                     <input type="checkbox" id="raw-mode">
                 </label>
@@ -76,7 +88,7 @@
                     <label class="setting-row">
                         <span>
                             <strong>FPS counter</strong>
-                            <small>Display decoded frames per second.</small>
+                            <small>Show decoded frames per second.</small>
                         </span>
                         <input type="checkbox" id="overlay-fps">
                     </label>
@@ -84,7 +96,7 @@
                     <label class="setting-row">
                         <span>
                             <strong>Video controls</strong>
-                            <small>Show native browser video controls.</small>
+                            <small>Show native browser controls.</small>
                         </span>
                         <input type="checkbox" id="overlay-controls">
                     </label>
@@ -92,7 +104,7 @@
                     <label class="setting-row">
                         <span>
                             <strong>Connection status</strong>
-                            <small>Display connection information.</small>
+                            <small>Show WebRTC connection state.</small>
                         </span>
                         <input type="checkbox" id="overlay-connection">
                     </label>
@@ -100,7 +112,7 @@
                     <label class="setting-row">
                         <span>
                             <strong>Resolution</strong>
-                            <small>Display the actual video resolution.</small>
+                            <small>Show actual video resolution.</small>
                         </span>
                         <input type="checkbox" id="overlay-resolution">
                     </label>
@@ -108,7 +120,7 @@
                     <label class="setting-row">
                         <span>
                             <strong>Camera name</strong>
-                            <small>Display the selected camera.</small>
+                            <small>Show selected camera name.</small>
                         </span>
                         <input type="checkbox" id="overlay-camera-name">
                     </label>
@@ -116,7 +128,7 @@
                     <label class="setting-row">
                         <span>
                             <strong>Network latency</strong>
-                            <small>Display estimated WebRTC round-trip time.</small>
+                            <small>Show WebRTC round-trip time.</small>
                         </span>
                         <input type="checkbox" id="overlay-latency">
                     </label>
@@ -126,7 +138,7 @@
             <section class="settings-card">
                 <h2>Stream preferences</h2>
 
-                <label for="resolution">Target resolution</label>
+                <label for="resolution">Capture resolution</label>
                 <select id="resolution">
                     <option value="640x360">640 × 360</option>
                     <option value="854x480">854 × 480</option>
@@ -136,12 +148,12 @@
                 </select>
 
                 <label for="target-fps">Target FPS</label>
-                <input type="number" id="target-fps" min="1" max="120" value="30">
+                <input type="number" id="target-fps" min="1" max="60" value="30">
 
                 <label class="setting-row">
                     <span>
                         <strong>Automatic reconnection</strong>
-                        <small>Reconnect when the stream disconnects.</small>
+                        <small>Reconnect after connection failures.</small>
                     </span>
                     <input type="checkbox" id="auto-reconnect">
                 </label>

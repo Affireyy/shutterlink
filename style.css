@@ -28,9 +28,9 @@ body {
 }
 
 #camera-video {
+    display: block;
     width: 100%;
     height: 100%;
-    display: block;
     object-fit: contain;
     background: #000;
 }
@@ -87,11 +87,36 @@ body {
     color: #aaa;
     background: #000;
     font-size: 14px;
+    text-align: center;
     pointer-events: none;
 }
 
-.viewer-message.hidden {
-    display: none;
+.viewer-message a {
+    display: block;
+    margin-top: 15px;
+    color: #aaaaff;
+    pointer-events: auto;
+    text-decoration: none;
+}
+
+.viewer-message a:hover {
+    color: white;
+}
+
+.loading-indicator {
+    width: 22px;
+    height: 22px;
+    margin: 0 auto 15px;
+    border: 2px solid #444;
+    border-top-color: #9999ff;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .settings-page {
@@ -171,10 +196,27 @@ body {
     font-weight: 650;
 }
 
+.card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.card-heading h2 {
+    margin-bottom: 12px;
+}
+
 .description {
-    margin: -10px 0 15px;
+    margin: -6px 0 15px;
     color: #898992;
     font-size: 12px;
+}
+
+.camera-info {
+    margin-top: 12px;
+    color: #85858e;
+    font-size: 11px;
 }
 
 .settings-card > label:not(.setting-row) {
@@ -185,8 +227,7 @@ body {
 }
 
 .settings-card input:not([type="checkbox"]),
-.settings-card select,
-.settings-card textarea {
+.settings-card select {
     width: 100%;
     padding: 11px 12px;
     color: #eee;
@@ -198,14 +239,8 @@ body {
     font-size: 13px;
 }
 
-.settings-card textarea {
-    resize: vertical;
-    line-height: 1.7;
-}
-
 .settings-card input:focus,
-.settings-card select:focus,
-.settings-card textarea:focus {
+.settings-card select:focus {
     border-color: #8585ff;
 }
 
@@ -242,30 +277,44 @@ body {
     flex-shrink: 0;
 }
 
-.save-area {
-    display: flex;
-    align-items: center;
-    gap: 15px;
+.primary-button,
+.secondary-button {
+    padding: 11px 17px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
 }
 
 .primary-button {
-    padding: 12px 20px;
     color: white;
     background: #6565e8;
     border: 0;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 600;
 }
 
 .primary-button:hover {
     background: #7777f5;
 }
 
+.secondary-button {
+    color: #ddd;
+    background: #24252b;
+    border: 1px solid #393a42;
+}
+
+.secondary-button:hover {
+    background: #303139;
+}
+
 .primary-button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+}
+
+.save-area {
+    display: flex;
+    align-items: center;
+    gap: 15px;
 }
 
 #save-status {

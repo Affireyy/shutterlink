@@ -1,30 +1,39 @@
+
 # Shutterlink
 
-Lightweight, low-latency camera streaming using Flask and MediaMTX WebRTC.
+Lightweight, standalone camera streaming using Python, OpenCV, Flask and WebRTC.
+
+Shutterlink automatically discovers connected cameras and streams them directly to a browser without requiring MediaMTX or another external streaming server.
 
 ## Features
 
+- Automatic USB camera discovery
+- Raspberry Pi CSI camera support through Picamera2
+- Camera hotplug detection
+- WebRTC video streaming
 - Separate viewer and settings interfaces
-- Viewer on port 8000
-- Settings on port 8001
-- WebRTC playback through MediaMTX
-- Raw camera mode with no overlays
+- Raw camera mode without overlays
 - Individually configurable overlays
 - FPS monitoring
-- Network round-trip time monitoring
+- Resolution monitoring
+- WebRTC network RTT monitoring
 - Automatic reconnection
-- Multiple configurable camera sources
-- Persistent JSON configuration
+- Configurable capture resolution and FPS
+- JSON configuration
 - No database
-- No Node.js or frontend frameworks
+- No Node.js
+- No external streaming server
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.10+
 - Flask
-- MediaMTX with WebRTC enabled
-- A camera source configured in MediaMTX
-- Network access to the MediaMTX WebRTC endpoint
+- OpenCV
+- aiortc
+- PyAV
+- A compatible USB camera or Raspberry Pi camera
+
+Raspberry Pi CSI cameras additionally require Picamera2 and a supported Raspberry Pi camera stack.
 
 ## Installation
 
@@ -47,121 +56,160 @@ Activate it:
 source venv/bin/activate
 ```
 
-Install Flask:
+Install dependencies:
 
 ```bash
-pip install flask
+pip install flask aiortc av opencv-python-headless
 ```
 
-Start Shutterlink:
+On Windows, macOS and Linux, OpenCV camera support depends on the installed camera backend and operating system.
+
+## Raspberry Pi installation
+
+Install the system camera packages:
+
+```bash
+sudo apt update
+
+sudo apt install -y \
+    python3-opencv \
+    python3-picamera2 \
+    python3-venv
+```
+
+Create a virtual environment with access to the system camera packages:
+
+```bash
+python3 -m venv --system-site-packages venv
+source venv/bin/activate
+```
+
+Install the remaining dependencies:
+
+```bash
+pip install flask aiortc
+```
+
+If PyAV is not available through your system packages, install it using:
+
+```bash
+pip install av
+```
+
+Picamera2 is optional. USB cameras do not require it.
+
+## Starting Shutterlink
+
+Run:
 
 ```bash
 python app.py
 ```
 
-## Access
+Open the viewer:
 
-Viewer:
+http://YOUR_DEVICE_IP:8000
 
-http://YOUR_PI_IP:8000
+Open settings:
 
-Settings:
+http://YOUR_DEVICE_IP:8001
 
-http://YOUR_PI_IP:8001
-
-## Adding cameras
+## Camera selection
 
 Open the settings page.
 
-Under Camera Sources, add cameras using this format:
+Shutterlink automatically scans for available cameras.
 
-```text
-Front Camera | http://YOUR_PI_IP:8889/front/whep
-Back Camera | http://YOUR_PI_IP:8889/back/whep
-```
+Select a camera from the camera selector and save your settings.
 
-Each camera must already exist as a MediaMTX path.
+Newly connected cameras are discovered automatically.
 
-Select the camera you want to display and save.
+On Linux, camera devices are discovered through `/dev/video*`.
 
-## MediaMTX
+On Windows and macOS, camera discovery uses OpenCV's available camera backends.
 
-Shutterlink uses MediaMTX for WebRTC transport.
+Raspberry Pi CSI cameras are discovered through Picamera2.
 
-Your MediaMTX configuration needs WebRTC enabled and an accessible HTTP listener.
+## Viewer modes
 
-For example:
+### Raw mode
 
-```yaml
-webrtc: yes
-webrtcAddress: :8889
-webrtcAllowOrigins:
-  - '*'
-```
+Displays only the camera image.
 
-Make sure your MediaMTX version supports these configuration options.
+All overlays and browser video controls are disabled.
 
-The WHEP URL for a path called `front` is:
+### Custom mode
 
-```text
-http://YOUR_PI_IP:8889/front/whep
-```
+Allows individual control over:
 
-For remote access, configure the appropriate WebRTC ICE hosts and network access. The WHEP HTTP endpoint being reachable does not guarantee that the WebRTC media connection can be established.
+- FPS counter
+- Browser video controls
+- Connection status
+- Resolution
+- Camera name
+- Network RTT
+
+## Stream configuration
+
+### Resolution
+
+Available capture resolutions:
+
+- 640 × 360
+- 854 × 480
+- 1280 × 720
+- 1920 × 1080
+- 2560 × 1440
+
+The actual camera must support the requested resolution. OpenCV camera backends may ignore unsupported requests.
+
+### FPS
+
+Target capture frame rate can be configured from 1 to 60 FPS.
+
+The actual camera and browser may deliver a different frame rate.
+
+## Latency
+
+Shutterlink uses WebRTC for real-time video delivery.
+
+Latency depends on:
+
+- Camera capture buffering
+- Camera exposure and processing
+- Video encoding
+- Network conditions
+- Browser decoding
+- Display buffering
+
+The network RTT overlay measures WebRTC round-trip time. It does not measure total camera-to-screen latency.
+
+The initial implementation uses aiortc's available video codecs and software encoding. Hardware encoding is not guaranteed.
 
 ## Configuration
 
-Shutterlink automatically generates `config.json` on first startup.
+Shutterlink generates `config.json` automatically.
 
-It stores:
+The file stores:
 
-- Camera sources
 - Selected camera
-- Overlay preferences
 - Raw mode
-- Target resolution
+- Overlay preferences
+- Capture resolution
 - Target FPS
 - Automatic reconnection
 
-You do not need to create this file manually.
+Do not commit `config.json` to Git.
 
-## Important notes
+## Running as a systemd service
 
-### Resolution and FPS
-
-The resolution and FPS settings represent desired output preferences.
-
-They do not directly reconfigure the camera or MediaMTX source. Configure those settings at the camera or upstream encoder to change the actual stream.
-
-### Latency
-
-WebRTC is used to minimize latency.
-
-Actual latency depends on:
-
-- Camera capture delay
-- Encoder buffering
-- Network conditions
-- Browser decoding
-- MediaMTX configuration
-
-The latency overlay measures WebRTC network round-trip time. It is not a measurement of total camera-to-screen latency.
-
-### Security
-
-The settings API currently has no authentication.
-
-Use it only on a trusted network. Do not expose port 8001 directly to the public internet.
-
-## Running as a service
-
-Create a systemd service:
+Create the service:
 
 ```bash
 sudo nano /etc/systemd/system/shutterlink.service
 ```
 
-Example:
+Use:
 
 ```ini
 [Unit]
@@ -179,8 +227,6 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 ```
-
-Adjust the paths if your installation directory differs.
 
 Enable and start:
 
@@ -200,6 +246,14 @@ View logs:
 ```bash
 sudo journalctl -u shutterlink -f
 ```
+
+## Security
+
+Shutterlink currently has no authentication.
+
+Do not expose its settings interface directly to the public internet.
+
+Use it on a trusted local network.
 
 ## License
 

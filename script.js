@@ -1,5 +1,6 @@
 
-const API = `${location.protocol}//${location.hostname}:8001`;
+const SETTINGS_API = `${location.protocol}//${location.hostname}:8001`;
+const VIEWER_API = `${location.protocol}//${location.hostname}:8000`;
 
 const $ = id => document.getElementById(id);
 
@@ -7,26 +8,29 @@ let config = null;
 let peer = null;
 let reconnectTimer = null;
 let statsTimer = null;
+let cameraTimer = null;
+let configTimer = null;
 let reconnectAttempts = 0;
 let lastFrames = 0;
 let lastStatsTime = 0;
+let currentCamera = "";
 
 const page = location.port === "8001" ? "settings" : "viewer";
 
 async function getConfig() {
-    const response = await fetch(`${API}/api/config`, {
+    const response = await fetch(`${SETTINGS_API}/api/config`, {
         cache: "no-store"
     });
 
     if (!response.ok) {
-        throw new Error("Could not load configuration");
+        throw new Error("Could not load settings");
     }
 
     return response.json();
 }
 
 async function saveConfig(data) {
-    const response = await fetch(`${API}/api/config`, {
+    const response = await fetch(`${SETTINGS_API}/api/config`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json"
@@ -34,22 +38,34 @@ async function saveConfig(data) {
         body: JSON.stringify(data)
     });
 
+    const result = await response.json();
+
     if (!response.ok) {
-        throw new Error("Could not save configuration");
+        throw new Error(result.error || "Could not save settings");
+    }
+
+    return result;
+}
+
+async function getCameras() {
+    const response = await fetch(`${SETTINGS_API}/api/cameras`, {
+        cache: "no-store"
+    });
+
+    if (!response.ok) {
+        throw new Error("Camera discovery failed");
     }
 
     return response.json();
 }
 
-function activeSource() {
-    return config.sources.find(
-        source => source.id === config.active_camera
-    );
-}
-
 function setMessage(message, visible = true) {
     $("viewer-message-text").textContent = message;
     $("viewer-message").classList.toggle("hidden", !visible);
+}
+
+function activeSource() {
+    return config.active_camera;
 }
 
 function updateOverlays() {
@@ -58,30 +74,17 @@ function updateOverlays() {
 
     $("overlay-layer").classList.toggle("hidden", raw);
 
-    $("camera-name").classList.toggle(
-        "hidden",
-        raw || !overlays.camera_name
-    );
+    const visibility = {
+        "camera-name": overlays.camera_name,
+        "connection-status": overlays.connection,
+        "fps-counter": overlays.fps,
+        "resolution-display": overlays.resolution,
+        "latency-display": overlays.latency
+    };
 
-    $("connection-status").classList.toggle(
-        "hidden",
-        raw || !overlays.connection
-    );
-
-    $("fps-counter").classList.toggle(
-        "hidden",
-        raw || !overlays.fps
-    );
-
-    $("resolution-display").classList.toggle(
-        "hidden",
-        raw || !overlays.resolution
-    );
-
-    $("latency-display").classList.toggle(
-        "hidden",
-        raw || !overlays.latency
-    );
+    Object.entries(visibility).forEach(([id, enabled]) => {
+        $(id).classList.toggle("hidden", raw || !enabled);
+    });
 
     $("camera-video").controls = !raw && overlays.controls;
 }
@@ -109,20 +112,24 @@ function waitForIceGathering(pc) {
 
 async function connectCamera() {
     clearTimeout(reconnectTimer);
+    stopStats();
 
     if (peer) {
         peer.close();
         peer = null;
     }
 
-    const source = activeSource();
+    const camera = activeSource();
 
-    if (!source) {
-        setMessage("No camera configured");
+    if (!camera) {
+        setMessage("No camera selected");
         return;
     }
 
-    $("camera-name").textContent = source.name;
+    currentCamera = camera;
+
+    $("camera-name").textContent = camera;
+
     setMessage("Connecting to camera...");
 
     try {
@@ -136,11 +143,9 @@ async function connectCamera() {
             direction: "recvonly"
         });
 
-        pc.addTransceiver("audio", {
-            direction: "recvonly"
-        });
-
         pc.ontrack = event => {
+            if (peer !== pc) return;
+
             if (event.streams && event.streams[0]) {
                 $("camera-video").srcObject = event.streams[0];
             } else {
@@ -156,6 +161,8 @@ async function connectCamera() {
         };
 
         pc.onconnectionstatechange = () => {
+            if (peer !== pc) return;
+
             const state = pc.connectionState;
 
             updateConnection(state);
@@ -166,19 +173,12 @@ async function connectCamera() {
                 startStats();
             }
 
-            if (
-                state === "failed" ||
-                state === "disconnected" ||
-                state === "closed"
-            ) {
+            if (state === "failed" || state === "disconnected") {
                 stopStats();
+                setMessage("Connection lost");
 
-                if (state !== "closed") {
-                    setMessage("Connection lost");
-
-                    if (config.auto_reconnect) {
-                        scheduleReconnect();
-                    }
+                if (config.auto_reconnect) {
+                    scheduleReconnect();
                 }
             }
         };
@@ -188,35 +188,41 @@ async function connectCamera() {
         await pc.setLocalDescription(offer);
         await waitForIceGathering(pc);
 
-        const response = await fetch(source.whep_url, {
+        const response = await fetch(`${VIEWER_API}/offer`, {
             method: "POST",
             headers: {
-                "Content-Type": "application/sdp",
-                "Accept": "application/sdp"
+                "Content-Type": "application/json"
             },
-            body: pc.localDescription.sdp
+            body: JSON.stringify({
+                sdp: pc.localDescription.sdp,
+                type: pc.localDescription.type
+            })
         });
 
         if (!response.ok) {
-            throw new Error(`WHEP error: ${response.status}`);
+            const error = await response.json();
+            throw new Error(error.error || "WebRTC connection failed");
         }
 
-        const answer = await response.text();
+        const answer = await response.json();
 
-        await pc.setRemoteDescription({
-            type: "answer",
-            sdp: answer
-        });
+        if (peer !== pc) return;
+
+        await pc.setRemoteDescription(answer);
 
     } catch (error) {
         console.error("Camera connection failed:", error);
 
-        setMessage("Unable to connect to camera");
-        updateConnection("Disconnected");
+        if (peer && peer.connectionState !== "closed") {
+            peer.close();
+        }
 
         if (config.auto_reconnect) {
             scheduleReconnect();
         }
+
+        setMessage("Unable to connect to camera");
+        updateConnection("Disconnected");
     }
 }
 
@@ -230,7 +236,13 @@ function scheduleReconnect() {
 
     reconnectAttempts++;
 
-    reconnectTimer = setTimeout(() => {
+    reconnectTimer = setTimeout(async () => {
+        try {
+            config = await getConfig();
+        } catch (error) {
+            console.error(error);
+        }
+
         connectCamera();
     }, delay);
 }
@@ -308,68 +320,121 @@ function stopStats() {
 }
 
 async function initializeViewer() {
-    $("viewer-page").classList.remove("hidden");
-    $("settings-page").classList.add("hidden");
-
     config = await getConfig();
 
     updateOverlays();
 
     await connectCamera();
-}
 
-function parseSources(text) {
-    return text.split("\n")
-        .map(line => line.trim())
-        .filter(Boolean)
-        .map((line, index) => {
-            const separator = line.indexOf("|");
+    configTimer = setInterval(async () => {
+        try {
+            const updated = await getConfig();
 
-            if (separator === -1) {
-                return null;
+            if (
+                updated.active_camera !== config.active_camera ||
+                updated.resolution !== config.resolution ||
+                updated.target_fps !== config.target_fps
+            ) {
+                config = updated;
+                updateOverlays();
+                connectCamera();
+                return;
             }
 
-            const name = line.slice(0, separator).trim();
-            const url = line.slice(separator + 1).trim();
-
-            if (!name || !url) {
-                return null;
+            if (
+                JSON.stringify(updated.overlays) !==
+                JSON.stringify(config.overlays) ||
+                updated.raw_mode !== config.raw_mode
+            ) {
+                config = updated;
+                updateOverlays();
             }
 
-            return {
-                id: `camera-${index + 1}`,
-                name,
-                whep_url: url
-            };
-        })
-        .filter(Boolean);
+        } catch (error) {
+            console.error("Configuration refresh failed:", error);
+        }
+    }, 3000);
 }
 
-function populateCameraSelect() {
+function populateCameraSelect(cameras, selected) {
     const select = $("active-camera");
+    const previous = selected || select.value;
+
     select.innerHTML = "";
 
-    config.sources.forEach(source => {
+    if (!cameras.length) {
+        const option = document.createElement("option");
+        option.value = "";
+        option.textContent = "No cameras detected";
+        select.appendChild(option);
+
+        $("camera-count").textContent = "No cameras detected";
+        $("selected-camera-info").textContent =
+            "Connect a camera and refresh the list.";
+
+        return;
+    }
+
+    cameras.forEach(camera => {
         const option = document.createElement("option");
 
-        option.value = source.id;
-        option.textContent = source.name;
+        option.value = camera.id;
+        option.textContent = camera.name;
 
         select.appendChild(option);
     });
 
-    if (config.active_camera) {
-        select.value = config.active_camera;
+    if (cameras.some(camera => camera.id === previous)) {
+        select.value = previous;
+    }
+
+    $("camera-count").textContent =
+        `${cameras.length} camera${cameras.length === 1 ? "" : "s"} detected`;
+
+    updateCameraInfo(cameras);
+}
+
+function updateCameraInfo(cameras) {
+    const selected = cameras.find(
+        camera => camera.id === $("active-camera").value
+    );
+
+    $("selected-camera-info").textContent = selected
+        ? `${selected.type} · ${selected.device}`
+        : "No camera selected";
+}
+
+async function refreshCameras() {
+    const button = $("refresh-cameras");
+
+    button.disabled = true;
+    button.textContent = "Scanning...";
+
+    try {
+        const cameras = await getCameras();
+
+        populateCameraSelect(
+            cameras,
+            $("active-camera").value || config?.active_camera
+        );
+
+    } catch (error) {
+        console.error(error);
+        $("camera-count").textContent = "Camera discovery failed";
+    } finally {
+        button.disabled = false;
+        button.textContent = "Refresh";
     }
 }
 
+function updateRawMode() {
+    $("overlay-settings").classList.toggle(
+        "hidden",
+        $("raw-mode").checked
+    );
+}
+
 function fillSettings() {
-    $("camera-sources").value = config.sources
-        .map(source => `${source.name} | ${source.whep_url}`)
-        .join("\n");
-
-    populateCameraSelect();
-
     $("raw-mode").checked = config.raw_mode;
 
     $("overlay-fps").checked = config.overlays.fps;
@@ -387,38 +452,22 @@ function fillSettings() {
     updateRawMode();
 }
 
-function updateRawMode() {
-    $("overlay-settings").classList.toggle(
-        "hidden",
-        $("raw-mode").checked
-    );
-}
-
 async function initializeSettings() {
-    $("viewer-page").classList.add("hidden");
-    $("settings-page").classList.remove("hidden");
-
     config = await getConfig();
 
     fillSettings();
 
-    $("camera-sources").addEventListener("input", () => {
-        const sources = parseSources($("camera-sources").value);
+    await refreshCameras();
 
-        const previous = $("active-camera").value;
+    $("refresh-cameras").addEventListener(
+        "click",
+        refreshCameras
+    );
 
-        $("active-camera").innerHTML = "";
-
-        sources.forEach(source => {
-            const option = document.createElement("option");
-            option.value = source.id;
-            option.textContent = source.name;
-            $("active-camera").appendChild(option);
-        });
-
-        if (sources.some(source => source.id === previous)) {
-            $("active-camera").value = previous;
-        }
+    $("active-camera").addEventListener("change", () => {
+        updateCameraInfo(
+            cameraCache
+        );
     });
 
     $("raw-mode").addEventListener("change", updateRawMode);
@@ -431,13 +480,8 @@ async function initializeSettings() {
         status.textContent = "Saving...";
 
         try {
-            const sources = parseSources(
-                $("camera-sources").value
-            );
-
             config = {
                 ...config,
-                sources,
                 active_camera: $("active-camera").value,
                 raw_mode: $("raw-mode").checked,
                 overlays: {
@@ -461,12 +505,16 @@ async function initializeSettings() {
 
         } catch (error) {
             console.error(error);
-            status.textContent = "Failed to save settings";
+            status.textContent = error.message || "Save failed";
         } finally {
             button.disabled = false;
         }
     });
+
+    cameraTimer = setInterval(refreshCameras, 5000);
 }
+
+let cameraCache = [];
 
 async function initialize() {
     try {
@@ -479,12 +527,19 @@ async function initialize() {
         console.error(error);
 
         if (page === "viewer") {
-            setMessage("Could not load Shutterlink configuration");
+            setMessage("Could not load Shutterlink");
         } else {
             $("save-status").textContent =
                 "Could not connect to Shutterlink";
         }
     }
 }
+
+const originalGetCameras = getCameras;
+
+getCameras = async function () {
+    cameraCache = await originalGetCameras();
+    return cameraCache;
+};
 
 initialize();
