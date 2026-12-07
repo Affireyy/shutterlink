@@ -19,6 +19,7 @@
             <div id="fps-counter" class="overlay bottom-left"></div>
             <div id="resolution-display" class="overlay bottom-right"></div>
             <div id="latency-display" class="overlay bottom-center"></div>
+            <div id="video-delay-display" class="overlay top-center"></div>
         </div>
 
         <div id="viewer-message" class="viewer-message">
@@ -47,7 +48,7 @@
         <section class="settings-content">
             <div class="section-heading">
                 <h1>Settings</h1>
-                <p>Configure your camera stream.</p>
+                <p>Changes are applied automatically.</p>
             </div>
 
             <section class="settings-card">
@@ -128,9 +129,17 @@
                     <label class="setting-row">
                         <span>
                             <strong>Network latency</strong>
-                            <small>Show WebRTC round-trip time.</small>
+                            <small>Show WebRTC network round-trip time.</small>
                         </span>
                         <input type="checkbox" id="overlay-latency">
+                    </label>
+
+                    <label class="setting-row">
+                        <span>
+                            <strong>Playback delay</strong>
+                            <small>Estimate video timing from the browser's frame metadata, when available.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-video-delay">
                     </label>
                 </div>
             </section>
@@ -148,7 +157,7 @@
                 </select>
 
                 <label for="target-fps">Target FPS</label>
-                <input type="number" id="target-fps" min="1" max="60" value="30">
+                <input type="number" id="target-fps" min="1" max="60" value="20">
 
                 <label class="setting-row">
                     <span>
@@ -161,9 +170,9 @@
 
             <div class="save-area">
                 <button id="save-settings" class="primary-button">
-                    Save settings
+                    Save now
                 </button>
-                <span id="save-status"></span>
+                <span id="save-status">Ready</span>
             </div>
         </section>
 

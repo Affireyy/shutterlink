@@ -10,9 +10,12 @@ let reconnectTimer = null;
 let statsTimer = null;
 let cameraTimer = null;
 let configTimer = null;
+let saveTimer = null;
 let reconnectAttempts = 0;
 let lastFrames = 0;
 let lastStatsTime = 0;
+let cameraCache = [];
+let videoFrameCallback = null;
 let currentCamera = "";
 
 const page = location.port === "8001" ? "settings" : "viewer";
@@ -60,13 +63,10 @@ async function getCameras() {
 }
 
 function selectPage() {
-    const viewerPage = $("viewer-page");
-    const settingsPage = $("settings-page");
-
     const isSettings = page === "settings";
 
-    viewerPage.classList.toggle("hidden", isSettings);
-    settingsPage.classList.toggle("hidden", !isSettings);
+    $("viewer-page").classList.toggle("hidden", isSettings);
+    $("settings-page").classList.toggle("hidden", !isSettings);
 }
 
 function setMessage(message, visible = true) {
@@ -80,7 +80,7 @@ function activeSource() {
 
 function updateOverlays() {
     const raw = config.raw_mode;
-    const overlays = config.overlays;
+    const overlays = config.overlays || {};
 
     $("overlay-layer").classList.toggle("hidden", raw);
 
@@ -89,14 +89,15 @@ function updateOverlays() {
         "connection-status": overlays.connection,
         "fps-counter": overlays.fps,
         "resolution-display": overlays.resolution,
-        "latency-display": overlays.latency
+        "latency-display": overlays.latency,
+        "video-delay-display": overlays.video_delay
     };
 
     Object.entries(visibility).forEach(([id, enabled]) => {
         $(id).classList.toggle("hidden", raw || !enabled);
     });
 
-    $("camera-video").controls = !raw && overlays.controls;
+    $("camera-video").controls = !raw && !!overlays.controls;
 }
 
 function updateConnection(text) {
@@ -137,9 +138,7 @@ async function connectCamera() {
     }
 
     currentCamera = camera;
-
     $("camera-name").textContent = camera;
-
     setMessage("Connecting to camera...");
 
     try {
@@ -167,6 +166,7 @@ async function connectCamera() {
             }
 
             $("camera-video").play().catch(() => {});
+            startVideoFrameMeasurement();
             setMessage("", false);
         };
 
@@ -174,7 +174,6 @@ async function connectCamera() {
             if (peer !== pc) return;
 
             const state = pc.connectionState;
-
             updateConnection(state);
 
             if (state === "connected") {
@@ -185,6 +184,7 @@ async function connectCamera() {
 
             if (state === "failed" || state === "disconnected") {
                 stopStats();
+                stopVideoFrameMeasurement();
                 setMessage("Connection lost");
 
                 if (config.auto_reconnect) {
@@ -329,6 +329,57 @@ function stopStats() {
     clearInterval(statsTimer);
 }
 
+function startVideoFrameMeasurement() {
+    stopVideoFrameMeasurement();
+
+    const video = $("camera-video");
+
+    if (!("requestVideoFrameCallback" in video)) {
+        $("video-delay-display").textContent =
+            "Playback delay: unavailable";
+        return;
+    }
+
+    const measure = (now, metadata) => {
+        if (!video.isConnected) return;
+
+        if (
+            typeof metadata.captureTime === "number" &&
+            Number.isFinite(metadata.captureTime)
+        ) {
+            const delay = performance.now() - metadata.captureTime;
+
+            if (delay >= 0 && delay < 10000) {
+                $("video-delay-display").textContent =
+                    `Playback delay: ~${Math.round(delay)} ms`;
+            } else {
+                $("video-delay-display").textContent =
+                    "Playback delay: unavailable";
+            }
+        } else {
+            $("video-delay-display").textContent =
+                "Playback delay: unsupported";
+        }
+
+        videoFrameCallback = video.requestVideoFrameCallback(measure);
+    };
+
+    videoFrameCallback = video.requestVideoFrameCallback(measure);
+}
+
+function stopVideoFrameMeasurement() {
+    const video = $("camera-video");
+
+    if (
+        videoFrameCallback !== null &&
+        "cancelVideoFrameCallback" in video
+    ) {
+        video.cancelVideoFrameCallback(videoFrameCallback);
+    }
+
+    videoFrameCallback = null;
+}
+
 async function initializeViewer() {
     config = await getConfig();
 
@@ -340,30 +391,37 @@ async function initializeViewer() {
         try {
             const updated = await getConfig();
 
-            if (
+            const streamChanged =
                 updated.active_camera !== config.active_camera ||
                 updated.resolution !== config.resolution ||
-                updated.target_fps !== config.target_fps
-            ) {
-                config = updated;
-                updateOverlays();
-                connectCamera();
-                return;
-            }
+                updated.target_fps !== config.target_fps;
 
-            if (
+            const appearanceChanged =
                 JSON.stringify(updated.overlays) !==
                 JSON.stringify(config.overlays) ||
-                updated.raw_mode !== config.raw_mode
-            ) {
-                config = updated;
+                updated.raw_mode !== config.raw_mode;
+
+            const reconnectChanged =
+                updated.auto_reconnect !== config.auto_reconnect;
+
+            config = updated;
+
+            if (appearanceChanged) {
                 updateOverlays();
+            }
+
+            if (streamChanged) {
+                await connectCamera();
+            }
+
+            if (reconnectChanged && !config.auto_reconnect) {
+                clearTimeout(reconnectTimer);
             }
 
         } catch (error) {
             console.error("Configuration refresh failed:", error);
         }
-    }, 3000);
+    }, 1000);
 }
 
 function populateCameraSelect(cameras, selected) {
@@ -421,10 +479,10 @@ async function refreshCameras() {
     button.textContent = "Scanning...";
 
     try {
-        const cameras = await getCameras();
+        cameraCache = await getCameras();
 
         populateCameraSelect(
-            cameras,
+            cameraCache,
             $("active-camera").value || config?.active_camera
         );
 
@@ -453,13 +511,64 @@ function fillSettings() {
     $("overlay-resolution").checked = config.overlays.resolution;
     $("overlay-camera-name").checked = config.overlays.camera_name;
     $("overlay-latency").checked = config.overlays.latency;
+    $("overlay-video-delay").checked = config.overlays.video_delay;
 
     $("resolution").value = config.resolution;
     $("target-fps").value = config.target_fps;
-
     $("auto-reconnect").checked = config.auto_reconnect;
 
     updateRawMode();
+}
+
+function collectSettings() {
+    return {
+        ...config,
+        active_camera: $("active-camera").value,
+        raw_mode: $("raw-mode").checked,
+        overlays: {
+            fps: $("overlay-fps").checked,
+            controls: $("overlay-controls").checked,
+            connection: $("overlay-connection").checked,
+            resolution: $("overlay-resolution").checked,
+            camera_name: $("overlay-camera-name").checked,
+            latency: $("overlay-latency").checked,
+            video_delay: $("overlay-video-delay").checked
+        },
+        resolution: $("resolution").value,
+        target_fps: Number($("target-fps").value),
+        auto_reconnect: $("auto-reconnect").checked
+    };
+}
+
+async function saveCurrentSettings() {
+    const status = $("save-status");
+    const button = $("save-settings");
+
+    button.disabled = true;
+    status.textContent = "Saving...";
+
+    try {
+        const updatedConfig = collectSettings();
+        const result = await saveConfig(updatedConfig);
+
+        config = result.config;
+        status.textContent = "Saved automatically";
+    } catch (error) {
+        console.error(error);
+        status.textContent = error.message || "Save failed";
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function queueSettingsSave() {
+    $("save-status").textContent = "Changes pending...";
+
+    clearTimeout(saveTimer);
+
+    saveTimer = setTimeout(() => {
+        saveCurrentSettings();
+    }, 350);
 }
 
 async function initializeSettings() {
@@ -476,53 +585,40 @@ async function initializeSettings() {
 
     $("active-camera").addEventListener("change", () => {
         updateCameraInfo(cameraCache);
+        queueSettingsSave();
     });
 
-    $("raw-mode").addEventListener("change", updateRawMode);
+    $("raw-mode").addEventListener("change", () => {
+        updateRawMode();
+        queueSettingsSave();
+    });
+
+    const settingIds = [
+        "overlay-fps",
+        "overlay-controls",
+        "overlay-connection",
+        "overlay-resolution",
+        "overlay-camera-name",
+        "overlay-latency",
+        "overlay-video-delay",
+        "resolution",
+        "target-fps",
+        "auto-reconnect"
+    ];
+
+    settingIds.forEach(id => {
+        $(id).addEventListener("change", queueSettingsSave);
+    });
+
+    $("target-fps").addEventListener("input", queueSettingsSave);
 
     $("save-settings").addEventListener("click", async () => {
-        const button = $("save-settings");
-        const status = $("save-status");
-
-        button.disabled = true;
-        status.textContent = "Saving...";
-
-        try {
-            config = {
-                ...config,
-                active_camera: $("active-camera").value,
-                raw_mode: $("raw-mode").checked,
-                overlays: {
-                    fps: $("overlay-fps").checked,
-                    controls: $("overlay-controls").checked,
-                    connection: $("overlay-connection").checked,
-                    resolution: $("overlay-resolution").checked,
-                    camera_name: $("overlay-camera-name").checked,
-                    latency: $("overlay-latency").checked
-                },
-                resolution: $("resolution").value,
-                target_fps: Number($("target-fps").value),
-                auto_reconnect: $("auto-reconnect").checked
-            };
-
-            const result = await saveConfig(config);
-
-            config = result.config;
-
-            status.textContent = "Settings saved";
-
-        } catch (error) {
-            console.error(error);
-            status.textContent = error.message || "Save failed";
-        } finally {
-            button.disabled = false;
-        }
+        clearTimeout(saveTimer);
+        await saveCurrentSettings();
     });
 
-    cameraTimer = setInterval(refreshCameras, 5000);
+    cameraTimer = setInterval(refreshCameras, 10000);
 }
-
-let cameraCache = [];
 
 async function initialize() {
     selectPage();
@@ -544,12 +640,5 @@ async function initialize() {
         }
     }
 }
-
-const originalGetCameras = getCameras;
-
-getCameras = async function () {
-    cameraCache = await originalGetCameras();
-    return cameraCache;
-};
 
 initialize();

@@ -62,6 +62,12 @@ body {
     right: 16px;
 }
 
+.top-center {
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
 .bottom-left {
     bottom: 16px;
     left: 16px;

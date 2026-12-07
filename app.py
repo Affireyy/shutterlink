@@ -5,6 +5,7 @@ import logging
 import platform
 import threading
 import time
+from fractions import Fraction
 from pathlib import Path
 
 import cv2
@@ -18,17 +19,18 @@ CONFIG_FILE = BASE_DIR / "config.json"
 
 DEFAULT_CONFIG = {
     "active_camera": "",
-    "raw_mode": True,
+    "raw_mode": False,
     "overlays": {
-        "fps": False,
+        "fps": True,
         "controls": False,
-        "connection": False,
-        "resolution": False,
-        "camera_name": False,
-        "latency": False
+        "connection": True,
+        "resolution": True,
+        "camera_name": True,
+        "latency": True,
+        "video_delay": True
     },
-    "resolution": "1280x720",
-    "target_fps": 30,
+    "resolution": "640x360",
+    "target_fps": 20,
     "auto_reconnect": True
 }
 
@@ -211,20 +213,19 @@ class CameraManager:
             return list(self.cameras)
 
     def configure(self, config):
-        resolution = config.get("resolution", "1280x720")
+        resolution = config.get("resolution", "640x360")
 
         if resolution not in RESOLUTIONS:
-            resolution = "1280x720"
+            resolution = "640x360"
 
         width, height = RESOLUTIONS[resolution]
 
         try:
-            fps = max(1, min(60, int(config.get("target_fps", 30))))
+            fps = max(1, min(60, int(config.get("target_fps", 20))))
         except (ValueError, TypeError):
-            fps = 30
+            fps = 20
 
         selected = str(config.get("active_camera", ""))
-
         signature = (selected, width, height, fps)
 
         with self.lock:
@@ -383,13 +384,36 @@ class CameraManager:
 
             return self.frame.copy()
 
+    def get_fps(self):
+        with self.lock:
+            return self.settings.get("fps", 20)
+
 
 camera_manager = CameraManager()
 
 
 class CameraTrack(VideoStreamTrack):
+    def __init__(self):
+        super().__init__()
+        self.timestamp = 0
+        self.deadline = None
+
     async def recv(self):
-        pts, time_base = await self.next_timestamp()
+        loop = asyncio.get_running_loop()
+        fps = max(1, camera_manager.get_fps())
+        interval = 1 / fps
+
+        if self.deadline is None:
+            self.deadline = loop.time()
+
+        self.deadline += interval
+
+        delay = self.deadline - loop.time()
+
+        if delay > 0:
+            await asyncio.sleep(delay)
+        else:
+            self.deadline = loop.time()
 
         frame = camera_manager.get_frame()
 
@@ -397,13 +421,15 @@ class CameraTrack(VideoStreamTrack):
             await asyncio.sleep(0.005)
             frame = camera_manager.get_frame()
 
+        self.timestamp += int(90000 / fps)
+
         video_frame = VideoFrame.from_ndarray(
             frame,
             format="bgr24"
         )
 
-        video_frame.pts = pts
-        video_frame.time_base = time_base
+        video_frame.pts = self.timestamp
+        video_frame.time_base = Fraction(1, 90000)
 
         return video_frame
 
@@ -449,7 +475,9 @@ async def negotiate(data):
 
 
 def serve_file(filename):
-    return send_from_directory(BASE_DIR, filename)
+    response = send_from_directory(BASE_DIR, filename)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @viewer_app.route("/")
@@ -545,26 +573,25 @@ def api_config():
         for key in DEFAULT_CONFIG["overlays"]
     }
 
-    config["raw_mode"] = bool(config.get("raw_mode", True))
+    config["raw_mode"] = bool(config.get("raw_mode", False))
     config["auto_reconnect"] = bool(
         config.get("auto_reconnect", True)
     )
 
-    resolution = str(config.get("resolution", "1280x720"))
+    resolution = str(config.get("resolution", "640x360"))
 
     config["resolution"] = (
-        resolution if resolution in RESOLUTIONS else "1280x720"
+        resolution if resolution in RESOLUTIONS else "640x360"
     )
 
     try:
         config["target_fps"] = max(
-            1, min(60, int(config.get("target_fps", 30)))
+            1, min(60, int(config.get("target_fps", 20)))
         )
     except (ValueError, TypeError):
-        config["target_fps"] = 30
+        config["target_fps"] = 20
 
     camera_id = str(config.get("active_camera", ""))
-
     available = camera_manager.get_cameras()
 
     if not any(camera["id"] == camera_id for camera in available):
