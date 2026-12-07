@@ -1,0 +1,163 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101114">
+    <title>Shutterlink</title>
+    <link rel="stylesheet" href="/style.css">
+    <script src="/script.js" defer></script>
+</head>
+<body>
+    <main id="viewer-page" class="page viewer-page">
+        <video id="camera-video" autoplay muted playsinline></video>
+
+        <div id="overlay-layer" class="overlay-layer">
+            <div id="camera-name" class="overlay top-left"></div>
+            <div id="connection-status" class="overlay top-right"></div>
+            <div id="fps-counter" class="overlay bottom-left"></div>
+            <div id="resolution-display" class="overlay bottom-right"></div>
+            <div id="latency-display" class="overlay bottom-center"></div>
+        </div>
+
+        <div id="viewer-message" class="viewer-message">
+            <span id="viewer-message-text">Waiting for camera...</span>
+        </div>
+    </main>
+
+    <main id="settings-page" class="page settings-page hidden">
+        <header class="settings-header">
+            <div>
+                <div class="brand">SHUTTERLINK</div>
+                <div class="subtitle">Camera streaming configuration</div>
+            </div>
+            <div class="status-indicator">
+                <span class="status-dot"></span>
+                Settings
+            </div>
+        </header>
+
+        <section class="settings-content">
+            <div class="section-heading">
+                <h1>Settings</h1>
+                <p>Configure your camera stream.</p>
+            </div>
+
+            <section class="settings-card">
+                <h2>Camera sources</h2>
+                <p class="description">
+                    Add one camera per line using the format below.
+                </p>
+
+                <textarea
+                    id="camera-sources"
+                    rows="5"
+                    spellcheck="false"
+                    placeholder="Front Camera | http://192.168.1.10:8889/cam/whep"
+                ></textarea>
+
+                <label for="active-camera">Active camera</label>
+                <select id="active-camera"></select>
+            </section>
+
+            <section class="settings-card">
+                <h2>Viewer appearance</h2>
+
+                <label class="setting-row">
+                    <span>
+                        <strong>Raw mode</strong>
+                        <small>Hide all overlays and controls.</small>
+                    </span>
+                    <input type="checkbox" id="raw-mode">
+                </label>
+
+                <div id="overlay-settings">
+                    <label class="setting-row">
+                        <span>
+                            <strong>FPS counter</strong>
+                            <small>Display decoded frames per second.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-fps">
+                    </label>
+
+                    <label class="setting-row">
+                        <span>
+                            <strong>Video controls</strong>
+                            <small>Show native browser video controls.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-controls">
+                    </label>
+
+                    <label class="setting-row">
+                        <span>
+                            <strong>Connection status</strong>
+                            <small>Display connection information.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-connection">
+                    </label>
+
+                    <label class="setting-row">
+                        <span>
+                            <strong>Resolution</strong>
+                            <small>Display the actual video resolution.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-resolution">
+                    </label>
+
+                    <label class="setting-row">
+                        <span>
+                            <strong>Camera name</strong>
+                            <small>Display the selected camera.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-camera-name">
+                    </label>
+
+                    <label class="setting-row">
+                        <span>
+                            <strong>Network latency</strong>
+                            <small>Display estimated WebRTC round-trip time.</small>
+                        </span>
+                        <input type="checkbox" id="overlay-latency">
+                    </label>
+                </div>
+            </section>
+
+            <section class="settings-card">
+                <h2>Stream preferences</h2>
+
+                <label for="resolution">Target resolution</label>
+                <select id="resolution">
+                    <option value="640x360">640 × 360</option>
+                    <option value="854x480">854 × 480</option>
+                    <option value="1280x720">1280 × 720</option>
+                    <option value="1920x1080">1920 × 1080</option>
+                    <option value="2560x1440">2560 × 1440</option>
+                </select>
+
+                <label for="target-fps">Target FPS</label>
+                <input type="number" id="target-fps" min="1" max="120" value="30">
+
+                <label class="setting-row">
+                    <span>
+                        <strong>Automatic reconnection</strong>
+                        <small>Reconnect when the stream disconnects.</small>
+                    </span>
+                    <input type="checkbox" id="auto-reconnect">
+                </label>
+            </section>
+
+            <div class="save-area">
+                <button id="save-settings" class="primary-button">
+                    Save settings
+                </button>
+                <span id="save-status"></span>
+            </div>
+        </section>
+
+        <footer>
+            Shutterlink · Lightweight camera streaming
+        </footer>
+    </main>
+</body>
+</html>

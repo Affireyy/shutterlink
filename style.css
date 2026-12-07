@@ -1,0 +1,297 @@
+
+:root {
+    color-scheme: dark;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #101114;
+    color: #eeeeef;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #101114;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.viewer-page {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #000;
+}
+
+#camera-video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    background: #000;
+}
+
+.overlay-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.overlay {
+    position: absolute;
+    padding: 8px 11px;
+    color: white;
+    background: rgba(0, 0, 0, 0.55);
+    border-radius: 5px;
+    font-size: 13px;
+    font-weight: 500;
+    backdrop-filter: blur(5px);
+}
+
+.top-left {
+    top: 16px;
+    left: 16px;
+}
+
+.top-right {
+    top: 16px;
+    right: 16px;
+}
+
+.bottom-left {
+    bottom: 16px;
+    left: 16px;
+}
+
+.bottom-right {
+    bottom: 16px;
+    right: 16px;
+}
+
+.bottom-center {
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.viewer-message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #aaa;
+    background: #000;
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.viewer-message.hidden {
+    display: none;
+}
+
+.settings-page {
+    min-height: 100vh;
+    padding: 0 24px;
+}
+
+.settings-header {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 30px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #292a30;
+}
+
+.brand {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 2px;
+}
+
+.subtitle {
+    margin-top: 5px;
+    color: #85858e;
+    font-size: 12px;
+}
+
+.status-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #aaa;
+    font-size: 12px;
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #55c98b;
+}
+
+.settings-content {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 35px 0;
+}
+
+.section-heading {
+    margin-bottom: 28px;
+}
+
+.section-heading h1 {
+    margin: 0 0 8px;
+    font-size: 27px;
+}
+
+.section-heading p {
+    margin: 0;
+    color: #898992;
+    font-size: 14px;
+}
+
+.settings-card {
+    margin-bottom: 18px;
+    padding: 22px;
+    border: 1px solid #292a30;
+    border-radius: 10px;
+    background: #17181d;
+}
+
+.settings-card h2 {
+    margin: 0 0 18px;
+    font-size: 16px;
+    font-weight: 650;
+}
+
+.description {
+    margin: -10px 0 15px;
+    color: #898992;
+    font-size: 12px;
+}
+
+.settings-card > label:not(.setting-row) {
+    display: block;
+    margin: 17px 0 8px;
+    color: #bdbdc5;
+    font-size: 12px;
+}
+
+.settings-card input:not([type="checkbox"]),
+.settings-card select,
+.settings-card textarea {
+    width: 100%;
+    padding: 11px 12px;
+    color: #eee;
+    background: #101114;
+    border: 1px solid #33343b;
+    border-radius: 6px;
+    outline: none;
+    font: inherit;
+    font-size: 13px;
+}
+
+.settings-card textarea {
+    resize: vertical;
+    line-height: 1.7;
+}
+
+.settings-card input:focus,
+.settings-card select:focus,
+.settings-card textarea:focus {
+    border-color: #8585ff;
+}
+
+.setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 13px 0;
+    border-bottom: 1px solid #292a30;
+}
+
+.setting-row:last-child {
+    border-bottom: 0;
+}
+
+.setting-row strong {
+    display: block;
+    font-size: 13px;
+    font-weight: 550;
+}
+
+.setting-row small {
+    display: block;
+    margin-top: 4px;
+    color: #898992;
+    font-size: 11px;
+}
+
+.setting-row input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: #8585ff;
+    flex-shrink: 0;
+}
+
+.save-area {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.primary-button {
+    padding: 12px 20px;
+    color: white;
+    background: #6565e8;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.primary-button:hover {
+    background: #7777f5;
+}
+
+.primary-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#save-status {
+    color: #85858e;
+    font-size: 12px;
+}
+
+footer {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 20px 0 30px;
+    border-top: 1px solid #292a30;
+    color: #66666f;
+    font-size: 11px;
+}
+
+@media (max-width: 600px) {
+    .settings-page {
+        padding: 0 15px;
+    }
+
+    .settings-card {
+        padding: 17px;
+    }
+
+    .settings-header {
+        padding: 22px 0;
+    }
+}
